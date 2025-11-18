@@ -1,0 +1,276 @@
+from PyQt6.QtWidgets import (
+    QApplication, QWidget, QVBoxLayout, QGridLayout,
+    QLabel, QLineEdit, QPushButton, QHBoxLayout
+)
+from PyQt6.QtCore import Qt
+import sys
+
+class CANCalculator(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("CAN Data Calculator")
+        self.setFixedSize(700, 520)
+        self.init_ui()
+
+    def init_ui(self):
+        self.fields = []
+        main_layout = QVBoxLayout()
+        main_layout.setSpacing(20)
+        main_layout.setContentsMargins(20, 20, 20, 20)
+
+        # 섹션 생성 및 추가
+        section1_layout = self.create_can_section(
+            "Can-ID: 18900140h", [
+                "전체 전압 (0~1):",
+                "수집 총 전압 (2~3):",
+                "전류 (4~5):",
+                "SOC (6~7):"
+            ],
+            "Can-ID: 18910140h", [
+                "최대 셀전압 (0~1):",
+                "최대전압 셀번호(2):",
+                "최소 셀전압 (3~4):",
+                "최소전압 셀번호(5):"
+            ]
+        )
+
+        section2_layout = self.create_can_section(
+            "Can-ID: 18920140h", [
+                "최대 온도 (0):",
+                "최대온도 셀번호(1):",
+                "최소 온도 (2):",
+                "최소온도 셀번호(3):"
+            ],
+            "Can-ID: 18930140h", [
+                "상태 (0):",
+                "잔존 용량 (4~7):",
+                "",
+                ""
+            ]
+        )
+
+        main_layout.addLayout(section1_layout)
+        main_layout.addLayout(section2_layout)
+
+        # 버튼 레이아웃
+        button_layout = QHBoxLayout()
+        calculate_button = QPushButton("Calculate")
+        calculate_button.setStyleSheet("""
+            QPushButton {
+                background-color: #0078D7;
+                color: white;
+                border: none;
+                padding: 10px;
+                min-width: 100px;
+                font-weight: bold;
+            }
+        """)
+        calculate_button.clicked.connect(self.calculate)
+
+        initialize_button = QPushButton("Initialize")
+        initialize_button.setStyleSheet("""
+            QPushButton {
+                background-color: #34A853;
+                color: white;
+                border: none;
+                padding: 10px;
+                min-width: 100px;
+                font-weight: bold;
+            }
+        """)
+        initialize_button.clicked.connect(self.initialize)
+
+        button_layout.addWidget(calculate_button)
+        button_layout.addWidget(initialize_button)
+        main_layout.addLayout(button_layout)
+
+        self.setLayout(main_layout)
+
+    def create_can_section(self, can_id1, items1, can_id2, items2):
+        section_layout = QGridLayout()
+        section_layout.setSpacing(10)
+
+        left_layout = self.create_can_column(can_id1, items1)
+        right_layout = self.create_can_column(can_id2, items2)
+
+        section_layout.addLayout(left_layout, 0, 0)
+        section_layout.addLayout(right_layout, 0, 1)
+        return section_layout
+
+    def create_can_column(self, can_id, items):
+        column_layout = QVBoxLayout()
+        column_layout.setSpacing(0)
+        column_layout.setContentsMargins(0, 0, 0, 0)
+        
+        # 헤더
+        header = QLabel(can_id)
+        header.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        header.setFixedHeight(30)
+        header.setStyleSheet("""
+            QLabel {
+                background-color: #333333;
+                color: white;
+                padding: 8px;
+                font-weight: bold;
+            }
+        """)
+        header.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        
+        # 컨텐츠 영역
+        content_widget = QWidget()
+        content_widget.setStyleSheet("QWidget { background-color: white; border: 1px solid #cccccc; }")
+        content_widget.setFixedHeight(180)
+        
+        grid_layout = QGridLayout(content_widget)
+        grid_layout.setSpacing(10)
+        grid_layout.setContentsMargins(10, 10, 10, 10)
+        
+        input_fields = []  # 입력 필드들을 저장할 리스트
+        
+        for i, item in enumerate(items):
+            if not item:  # 빈 항목은 건너뛰기
+                continue
+                
+            # 텍스트 레이블 - 테두리 없이 설정
+            label = QLabel(item)
+            if any(keyword in item for keyword in ["전체 전압", "SOC", "전류", "상태", "잔존 용량"]):
+                label.setStyleSheet("""
+                    QLabel {
+                        color: red;
+                        font-weight: bold;
+                        font-size: 11px;
+                        background: transparent;
+                        border: none;
+                    }
+                """)
+            else:
+                label.setStyleSheet("""
+                    QLabel {
+                        font-size: 11px;
+                        background: transparent;
+                        border: none;
+                    }
+                """)
+            label.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            
+            # 입력 필드
+            input_field = QLineEdit()
+            input_field.setPlaceholderText("Enter hex value")
+            input_field.setFixedSize(100, 25)
+            input_field.setStyleSheet("QLineEdit { border: 1px solid #cccccc; padding: 3px; }")
+            input_fields.append(input_field)
+            
+            # 출력 필드
+            output_field = QLineEdit()
+            output_field.setReadOnly(True)
+            output_field.setFixedSize(100, 25)
+            output_field.setStyleSheet("""
+                QLineEdit {
+                    border: 1px solid #cccccc;
+                    padding: 3px;
+                    background-color: #ccffcc;
+                }
+            """)
+            output_field.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            
+            grid_layout.addWidget(label, i, 0)
+            grid_layout.addWidget(input_field, i, 1)
+            grid_layout.addWidget(output_field, i, 2)
+            
+            # 필드 이름 저장
+            clean_name = item.replace(":", "").strip()
+            input_field.setObjectName(clean_name)
+            self.fields.append((input_field, output_field))
+        
+        # 입력 필드들 간의 탭 순서 설정
+        for i in range(len(input_fields)-1):
+            QWidget.setTabOrder(input_fields[i], input_fields[i+1])
+        
+        column_layout.addWidget(header)
+        column_layout.addWidget(content_widget)
+        
+        return column_layout
+
+    def calculate(self):
+        for input_field, output_field in self.fields:
+            input_value = input_field.text().strip()
+            if not input_value:
+                output_field.setText("Error")
+                continue
+            try:
+                output_field.setText(self.process_input(input_field.objectName(), input_value))
+            except ValueError:
+                output_field.setText("Error")
+
+    def process_input(self, field_name, hex_value):
+        if "최대전압 셀번호" in field_name or "최소전압 셀번호" in field_name or "최대온도 셀번호" in field_name or "최소온도 셀번호" in field_name:
+            return self.calculate_cell_number(hex_value)
+        elif "최대 온도" in field_name or "최소 온도" in field_name:
+            return self.calculate_temperature(hex_value)
+        elif "상태" in field_name:
+            return self.calculate_status(hex_value)
+        elif "전체 전압" in field_name:
+            return self.calculate_total_voltage(hex_value)
+        elif "전류" in field_name:
+            return self.calculate_current(hex_value)
+        elif "SOC" in field_name:
+            return self.calculate_soc(hex_value)
+        elif "잔존 용량" in field_name:
+            return self.calculate_remaining_capacity(hex_value)
+        elif "최대 셀전압" in field_name:
+            return self.calculate_max_cell_voltage(hex_value)
+        elif "최소 셀전압" in field_name:
+            return self.calculate_min_cell_voltage(hex_value)
+        return "N/A"
+
+    def calculate_cell_number(self, hex_value):
+        return str(int(hex_value, 16))  # 셀 번호는 16진수를 10진수로 변환
+
+    def calculate_temperature(self, hex_value):
+        # 온도는 16진수에서 40을 빼서 계산 (예시)
+        temp = int(hex_value, 16) - 40
+        return f"{temp:.1f} °C"
+
+    def calculate_status(self, hex_value):
+        status_dict = {
+            "00": "Idle",
+            "01": "Charge",
+            "02": "Discharge"
+        }
+        return status_dict.get(hex_value, "Unknown")
+
+    def calculate_total_voltage(self, hex_value):
+        voltage = int(hex_value, 16) * 0.1
+        return f"{voltage:.1f} V"
+
+    def calculate_current(self, hex_value):
+        current = (int(hex_value, 16) - 30000) * 0.1
+        return f"{current:.1f} A"
+
+    def calculate_soc(self, hex_value):
+        soc = int(hex_value, 16) * 0.1
+        return f"{soc:.1f} %"
+
+    def calculate_max_cell_voltage(self, hex_value):
+        voltage = int(hex_value, 16)
+        return f"{voltage} mV"
+
+    def calculate_min_cell_voltage(self, hex_value):
+        voltage = int(hex_value, 16)
+        return f"{voltage} mV"
+
+    def calculate_remaining_capacity(self, hex_value):
+        capacity = int(hex_value, 16) * 0.01
+        return f"{capacity:.1f} Ah"
+
+    def initialize(self):
+        for input_field, output_field in self.fields:
+            input_field.clear()
+            output_field.clear()
+
+# Run the application
+if __name__ == "__main__":
+    app = QApplication(sys.argv)
+    window = CANCalculator()
+    window.show()
+    sys.exit(app.exec())
